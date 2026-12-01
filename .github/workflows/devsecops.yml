@@ -189,7 +189,7 @@ jobs:
         image: localstack/localstack:3.8
         ports: ["4566:4566"]
         env:
-          SERVICES: s3,iam,ec2,sts
+          SERVICES: s3,iam,ec2,sts,kms
         options: >-
           --health-cmd "curl -sf http://localhost:4566/_localstack/health"
           --health-interval 5s --health-timeout 5s --health-retries 20

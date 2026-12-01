@@ -1,0 +1,33 @@
+# Plain-English fixes for Checkov checks, shown in the PR comment and dashboard.
+# Checkov's free version gives only a link, so we wrote our own guidance for
+# the checks that matter most. Add more as you meet them.
+CKV_AWS_70: Remove "Principal = *" from the bucket policy; grant access only to specific IAM roles.
+CKV_AWS_62: Replace Action "*" / Resource "*" with only the actions and resources the user really needs (least privilege).
+CKV_CUSTOM_1: Never open database ports to 0.0.0.0/0. Allow them only from the app's security group or private subnet.
+CKV_AWS_24: Restrict SSH (port 22) to a known admin IP range, or remove it and use AWS Systems Manager Session Manager.
+CKV_AWS_25: Restrict RDP (port 3389) to a known admin IP range, or remove it.
+CKV_AWS_53: Set block_public_acls = true in aws_s3_bucket_public_access_block.
+CKV_AWS_54: Set block_public_policy = true in aws_s3_bucket_public_access_block.
+CKV_AWS_55: Set ignore_public_acls = true in aws_s3_bucket_public_access_block.
+CKV_AWS_56: Set restrict_public_buckets = true in aws_s3_bucket_public_access_block.
+CKV2_AWS_6: Add an aws_s3_bucket_public_access_block resource with all four settings = true.
+CKV_AWS_63: Do not use Action "*" in IAM policies; list the specific actions instead.
+CKV_AWS_286: Remove IAM actions that let the user grant themselves more rights (iam:*, iam:PassRole, iam:Attach*).
+CKV_AWS_287: Remove actions that expose credentials (iam:CreateAccessKey, sts:GetFederationToken, secretsmanager:GetSecretValue on *).
+CKV_AWS_288: Remove broad read actions on "*" (s3:GetObject, ssm:GetParameter, ...) that allow data exfiltration.
+CKV_AWS_289: Constrain permission-management actions to specific resources.
+CKV_AWS_290: Constrain write actions to specific resources instead of "*".
+CKV_AWS_355: Use specific resource ARNs instead of Resource "*".
+CKV2_AWS_40: Do not grant iam:* - give only the IAM actions needed.
+CKV_AWS_40: Attach policies to IAM groups or roles, not directly to users.
+CKV_AWS_273: Use roles / SSO instead of long-lived IAM users and access keys.
+CKV_AWS_145: Add aws_s3_bucket_server_side_encryption_configuration with sse_algorithm = "aws:kms".
+CKV_AWS_19: Add aws_s3_bucket_server_side_encryption_configuration (AES256 or aws:kms).
+CKV_AWS_21: Add aws_s3_bucket_versioning with status = "Enabled".
+CKV_AWS_18: Add aws_s3_bucket_logging that sends access logs to a separate log bucket.
+CKV2_AWS_11: Add an aws_flow_log resource for the VPC.
+CKV2_AWS_12: Add an aws_default_security_group with no ingress/egress rules.
+CKV_AWS_382: Limit egress to the ports and destinations the app needs (e.g. 443).
+CKV_AWS_23: Add a description to every security group and rule.
+CKV_DOCKER_2: Add a HEALTHCHECK instruction so the platform can detect a broken container.
+CKV_DOCKER_3: Create a non-root user (RUN useradd ...) and switch to it with USER before CMD.

@@ -1,0 +1,42 @@
+{
+ "ArtifactType": "filesystem",
+ "Results": [
+  {
+   "Target": "requirements.txt",
+   "Class": "lang-pkgs",
+   "Type": "pip",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2020-14343",
+     "PkgName": "PyYAML",
+     "InstalledVersion": "5.3",
+     "FixedVersion": "5.4",
+     "Severity": "CRITICAL",
+     "Title": "PyYAML: incomplete fix for CVE-2020-1747",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-14343"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-10906",
+     "PkgName": "Jinja2",
+     "InstalledVersion": "2.10",
+     "FixedVersion": "2.10.1",
+     "Severity": "HIGH",
+     "Title": "python-jinja2: str.format_map allows sandbox escape",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-10906"
+    },
+    {
+     "VulnerabilityID": "CVE-2018-18074",
+     "PkgName": "requests",
+     "InstalledVersion": "2.19.1",
+     "FixedVersion": "2.20.0",
+     "Severity": "MEDIUM",
+     "Title": "python-requests: Redirect drops auth header",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2018-18074"
+    }
+   ]
+  }
+ ]
+}

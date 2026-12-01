@@ -1,0 +1,61 @@
+{
+ "site": [
+  {
+   "@name": "http://campusportal-staging:5000",
+   "alerts": [
+    {
+     "pluginid": "40018",
+     "name": "SQL Injection",
+     "riskcode": "3",
+     "confidence": "2",
+     "desc": "<p>SQL injection may be possible.</p>",
+     "solution": "<p>Use prepared statements.</p>",
+     "reference": "<p>https://owasp.org/www-community/attacks/SQL_Injection</p>",
+     "cweid": "89",
+     "count": "1",
+     "instances": [
+      {
+       "uri": "http://campusportal-staging:5000/login",
+       "method": "POST",
+       "param": "username",
+       "attack": "admin' --",
+       "evidence": ""
+      }
+     ]
+    },
+    {
+     "pluginid": "10038",
+     "name": "Content Security Policy (CSP) Header Not Set",
+     "riskcode": "2",
+     "confidence": "3",
+     "desc": "<p>CSP missing</p>",
+     "solution": "<p>Set the header</p>",
+     "reference": "",
+     "cweid": "693",
+     "count": "4",
+     "instances": [
+      {
+       "uri": "http://campusportal-staging:5000/login",
+       "method": "GET",
+       "param": "",
+       "attack": "",
+       "evidence": ""
+      }
+     ]
+    },
+    {
+     "pluginid": "99999",
+     "name": "False alarm",
+     "riskcode": "3",
+     "confidence": "0",
+     "desc": "",
+     "solution": "",
+     "reference": "",
+     "cweid": "-1",
+     "count": "1",
+     "instances": []
+    }
+   ]
+  }
+ ]
+}

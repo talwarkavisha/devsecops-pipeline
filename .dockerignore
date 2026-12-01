@@ -1,0 +1,6 @@
+.git
+reports
+out
+data
+**/__pycache__
+**/*.db

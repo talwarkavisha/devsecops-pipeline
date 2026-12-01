@@ -1,0 +1,42 @@
+[
+ {
+  "Description": "Hard-coded password or secret assigned in code or config",
+  "StartLine": 5,
+  "EndLine": 5,
+  "StartColumn": 9,
+  "EndColumn": 38,
+  "Match": "PASSWORD=\"REDACTED\"",
+  "Secret": "REDACTED",
+  "File": "Dockerfile",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 4.037401,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": "",
+  "Tags": [],
+  "RuleID": "hardcoded-password-or-secret",
+  "Fingerprint": "Dockerfile:hardcoded-password-or-secret:5"
+ },
+ {
+  "Description": "Hard-coded password or secret assigned in code or config",
+  "StartLine": 21,
+  "EndLine": 21,
+  "StartColumn": 6,
+  "EndColumn": 51,
+  "Match": "secret_key = \"REDACTED\"",
+  "Secret": "REDACTED",
+  "File": "app/app.py",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 3.937752,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": "",
+  "Tags": [],
+  "RuleID": "hardcoded-password-or-secret",
+  "Fingerprint": "app/app.py:hardcoded-password-or-secret:21"
+ }
+]

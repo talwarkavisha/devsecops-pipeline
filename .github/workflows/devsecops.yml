@@ -1,0 +1,263 @@
+# ----------------------------------------------------------------------------
+# DevSecOps pipeline for CampusPortal
+#
+#   code pushed
+#     ├─ unit tests (of our own aggregator)
+#     ├─ 1. secrets  (Gitleaks)      ┐
+#     ├─ 2. SAST     (Semgrep)       │  run in parallel,
+#     ├─ 3. SCA      (Trivy fs)      │  each uploads a JSON report
+#     ├─ 4. IaC      (Checkov)       │
+#     └─ 5. image    (Docker+Trivy)  ┘
+#            │
+#     SECURITY GATE (our aggregator + policy)  ── FAIL → stop, comment on PR
+#            │ PASS
+#     6. deploy to staging cloud (Terraform → LocalStack) + start the app
+#     7. DAST (OWASP ZAP attacks the running app) → final gate
+#            │ PASS
+#     8. promote to production (main branch only)
+#
+# Everything runs on GitHub's free runners. The "cloud" is LocalStack, a free
+# local copy of AWS, so no cloud account or credit card is needed.
+# ----------------------------------------------------------------------------
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_IMAGE: campusportal:${{ github.sha }}
+
+jobs:
+  # ------------------------------------------------------------------------
+  unit-tests:
+    name: Unit tests (aggregator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # ------------------------------------------------------------------------
+  secrets-scan:
+    name: 1. Secret detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Scan files for hard-coded secrets
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE" \
+            dir . --config .gitleaks.toml --redact --no-banner --exit-code 0 \
+            --report-format json --report-path reports/gitleaks.json
+      - uses: actions/upload-artifact@v7
+        with: { name: scan-gitleaks, path: reports/gitleaks.json, retention-days: 14 }
+
+  sast-scan:
+    name: 2. Static code analysis (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Scan source code (our rules + Semgrep's Python and Flask packs)
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --config /src/semgrep-rules --config p/python --config p/flask \
+            --metrics off --quiet --json --output /src/reports/semgrep.json app
+      - uses: actions/upload-artifact@v7
+        with: { name: scan-semgrep, path: reports/semgrep.json, retention-days: 14 }
+
+  dependency-scan:
+    name: 3. Dependency scanning (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Check libraries in requirements.txt against CVE databases
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" \
+            fs --scanners vuln --format json --output /src/reports/trivy-fs.json /src/app
+      - uses: actions/upload-artifact@v7
+        with: { name: scan-trivy-fs, path: reports/trivy-fs.json, retention-days: 14 }
+
+  iac-scan:
+    name: 4. IaC scanning (Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Check Terraform and Dockerfile for misconfigurations
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" -w /src "$CHECKOV_IMAGE" \
+            -d . --framework terraform dockerfile \
+            --external-checks-dir checkov-policies \
+            --skip-path reports --skip-path tests --skip-download \
+            --quiet --compact -o json --soft-fail > reports/checkov.json
+      - uses: actions/upload-artifact@v7
+        with: { name: scan-checkov, path: reports/checkov.json, retention-days: 14 }
+
+  image-scan:
+    name: 5. Build + container image scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Build the application image
+        run: docker build -t "$APP_IMAGE" .
+      - name: Scan the image's OS packages and Python libraries
+        run: |
+          mkdir -p reports
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" "$TRIVY_IMAGE" \
+            image --scanners vuln --format json --output /src/reports/trivy-image.json "$APP_IMAGE"
+      - uses: actions/upload-artifact@v7
+        with: { name: scan-trivy-image, path: reports/trivy-image.json, retention-days: 14 }
+
+  # ------------------------------------------------------------------------
+  security-gate:
+    name: Security gate (pre-deploy)
+    needs: [unit-tests, secrets-scan, sast-scan, dependency-scan, iac-scan, image-scan]
+    # run even if a scanner job crashed: the gate then FAILS ("fail closed")
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with: { pattern: scan-*, path: reports, merge-multiple: true }
+      - name: Merge reports and apply policy
+        id: gate
+        run: |
+          set +e
+          python -m aggregator --reports-dir reports --out-dir out --stage pre-deploy \
+            --build-id "${{ github.run_id }}-pre" --db out/security.db
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: security-report-pre-deploy, path: out/, retention-days: 30 }
+      - name: Comment the result on the pull request
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('out/security-report.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find(c => c.body.startsWith('<!-- devsecops-report -->'));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+      - name: Block the pipeline if the gate failed
+        if: steps.gate.outputs.exit_code != '0'
+        run: |
+          echo "::error::Security gate FAILED - see the job summary or the PR comment for details"
+          exit 1
+
+  # ------------------------------------------------------------------------
+  deploy-and-dast:
+    name: Deploy to staging (LocalStack) + DAST (ZAP)
+    needs: security-gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    services:
+      localstack:
+        # pinned: newer LocalStack images need a (free) account token
+        image: localstack/localstack:3.8
+        ports: ["4566:4566"]
+        env:
+          SERVICES: s3,iam,ec2,sts
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Create the cloud infrastructure (Terraform → LocalStack)
+        working-directory: terraform
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -input=false
+      - name: Verify the infrastructure exists
+        env: { AWS_ACCESS_KEY_ID: test, AWS_SECRET_ACCESS_KEY: test, AWS_DEFAULT_REGION: ap-south-1 }
+        run: |
+          aws --endpoint-url http://localhost:4566 s3 ls
+          aws --endpoint-url http://localhost:4566 ec2 describe-security-groups \
+            --query "SecurityGroups[].GroupName"
+      - name: Build and start the app, then attack it with OWASP ZAP
+        run: |
+          docker build -t "$APP_IMAGE" .
+          ZAP_MINUTES=5 ./scripts/dast_scan.sh "$APP_IMAGE"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with: { pattern: scan-*, path: reports, merge-multiple: true }
+      - name: Final gate (all scanners including DAST)
+        id: gate
+        run: |
+          set +e
+          python -m aggregator --reports-dir reports --out-dir out --stage post-deploy \
+            --build-id "${{ github.run_id }}" --db out/security.db
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: security-report-final, path: out/, retention-days: 30 }
+      - name: Update the pull request comment
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('out/security-report.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find(c => c.body.startsWith('<!-- devsecops-report -->'));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+      - name: Block the pipeline if the final gate failed
+        if: steps.gate.outputs.exit_code != '0'
+        run: |
+          echo "::error::Final security gate FAILED (DAST found exploitable problems)"
+          exit 1
+
+  # ------------------------------------------------------------------------
+  promote-production:
+    name: Promote to production
+    needs: deploy-and-dast
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: |
+          echo "All security gates passed for ${{ github.sha }}."
+          echo "In a real company this step would push the image to a registry and"
+          echo "deploy it to the production cloud account."

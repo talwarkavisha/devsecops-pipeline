@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Welcome, {{ session.get('name') }}</h1>
+<div class="grid">
+  <section class="card">
+    <h2>My marks</h2>
+    <table>
+      <tr><th>Subject</th><th>Score</th></tr>
+      {% for m in marks %}<tr><td>{{ m.subject }}</td><td>{{ m.score }}</td></tr>{% endfor %}
+    </table>
+  </section>
+  <section class="card">
+    <h2>Notices</h2>
+    <form action="{{ url_for('search') }}" method="get" class="inline">
+      <input name="q" placeholder="Search notices"><button type="submit">Search</button>
+    </form>
+    <ul>{% for n in notices %}<li><b>{{ n.title }}</b> – {{ n.body }}</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

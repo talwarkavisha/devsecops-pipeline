@@ -1,0 +1,37 @@
+# Gitleaks configuration for this project.
+# Starts from Gitleaks' ~150 built-in rules (AWS keys, GitHub tokens, private
+# keys, ...) and adds our own rules for patterns the defaults miss.
+title = "CampusPortal secret scanning rules"
+
+[extend]
+useDefault = true
+
+# Custom rule: any variable whose name says it is a password/secret and whose
+# value is a hard-coded string literal of 8+ characters.
+[[rules]]
+id = "hardcoded-password-or-secret"
+description = "Hard-coded password or secret assigned in code or config"
+regex = '''(?i)(?:password|passwd|pwd|secret[_-]?key|secret)["']?\s*[:=]\s*["']([^"'\s$]{8,})["']'''
+secretGroup = 1
+keywords = ["password", "passwd", "pwd", "secret"]
+
+  [rules.allowlist]
+  description = "values read from the environment, or obvious placeholders"
+  regexTarget = "line"
+  regexes = [
+    '''os\.environ''',
+    '''getenv''',
+    '''(?i)changeme|example|placeholder|<[a-z_]+>''',
+  ]
+
+# Files that are not part of the application: scanner reports, test fixtures
+# (which contain redacted findings) and documentation.
+[allowlist]
+description = "non-application files"
+paths = [
+  '''(^|/)reports/''',
+  '''(^|/)tests/''',
+  '''(^|/)docs/''',
+  '''(^|/)data/''',
+  '''\.git/''',
+]

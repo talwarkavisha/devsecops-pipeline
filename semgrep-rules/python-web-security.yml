@@ -1,0 +1,135 @@
+# Custom Semgrep rules written for this project.
+# The pipeline runs these together with Semgrep's public rule packs.
+# Each rule says what it detects, why it matters (CWE/OWASP) and how to fix it.
+rules:
+  - id: sql-injection-string-concat
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL query built by joining strings with user input. An attacker can change
+      the query (for example log in as admin with  admin' -- ).
+      Fix: use a parameterised query: db.execute("... WHERE username = ?", (username,)).
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $Q = "..." + $X + ...
+              ...
+              $DB.execute($Q, ...)
+          - pattern: $DB.execute("..." + $X + ..., ...)
+          - pattern: $DB.execute("..." % $X, ...)
+          - pattern: $DB.execute(f"...", ...)
+
+  - id: flask-reflected-xss-format-string
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User input from the request is inserted into HTML that the route returns
+      directly, without escaping. This is reflected Cross-Site Scripting (XSS).
+      Fix: render a Jinja2 template (which escapes automatically) or wrap the
+      value in markupsafe.escape().
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+      confidence: HIGH
+    patterns:
+      - pattern-inside: |
+          $V = flask.request.$SRC.get(...)
+          ...
+      - pattern-either:
+          - pattern: return f"...{$V}..."
+          - pattern: return "..." + $V + ...
+          - pattern: return "..." % $V
+
+  - id: os-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Data from the request reaches a shell command. An attacker can add their own
+      commands with ; or &&. Fix: avoid the shell; use subprocess.run([...]) with a
+      list of arguments, or a Python library (for example tarfile).
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      confidence: HIGH
+    patterns:
+      - pattern-inside: |
+          $V = flask.request.$SRC.get(...)
+          ...
+      - pattern-either:
+          - pattern: os.system(<... $V ...>)
+          - pattern: os.popen(<... $V ...>)
+          - pattern: subprocess.$F(<... $V ...>, ..., shell=True, ...)
+
+  - id: unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load() without a safe loader can create arbitrary Python objects and
+      run code. Fix: use yaml.safe_load().
+    metadata:
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      confidence: HIGH
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+
+  - id: weak-password-hash
+    languages: [python]
+    severity: WARNING
+    message: >-
+      MD5/SHA1 are fast, unsalted hashes and must not be used for passwords:
+      leaked hashes can be cracked in seconds. Fix: use
+      werkzeug.security.generate_password_hash (PBKDF2/scrypt) or bcrypt/argon2.
+    metadata:
+      cwe: "CWE-916: Use of Password Hash With Insufficient Computational Effort"
+      owasp: "A02:2021 - Cryptographic Failures"
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: flask-debug-enabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Flask debug mode exposes the interactive Werkzeug debugger, which lets
+      anyone who can reach the app run Python code on the server.
+      Fix: never set debug=True outside your own laptop; run with gunicorn.
+    metadata:
+      cwe: "CWE-489: Active Debug Code"
+      owasp: "A05:2021 - Security Misconfiguration"
+      confidence: HIGH
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: upload-path-traversal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An uploaded file is saved using the file name chosen by the client. A name
+      such as ../../app.py writes outside the upload folder.
+      Fix: use werkzeug.utils.secure_filename() and allow only expected extensions.
+    metadata:
+      cwe: "CWE-22: Path Traversal"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: HIGH
+    patterns:
+      - pattern: $F.save(os.path.join(..., $F.filename))
+
+  - id: hardcoded-flask-secret-key
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The Flask secret key is written in the source code. Anyone who reads the
+      code can forge session cookies (for example make themselves admin).
+      Fix: load it from an environment variable or a secrets manager.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+      confidence: HIGH
+    pattern: $APP.secret_key = "..."

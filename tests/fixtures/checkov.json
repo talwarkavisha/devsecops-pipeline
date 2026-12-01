@@ -1,0 +1,70 @@
+[
+ {
+  "check_type": "terraform",
+  "results": {
+   "failed_checks": [
+    {
+     "check_id": "CKV_AWS_70",
+     "check_name": "Ensure S3 bucket does not allow an action with any Principal",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      24,
+      37
+     ],
+     "resource": "aws_s3_bucket_policy.assignments_public",
+     "severity": null,
+     "guideline": null
+    },
+    {
+     "check_id": "CKV_CUSTOM_1",
+     "check_name": "Ensure no security group allows ingress from 0.0.0.0/0 to database ports",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      45,
+      83
+     ],
+     "resource": "aws_security_group.web",
+     "severity": null,
+     "guideline": null
+    },
+    {
+     "check_id": "CKV2_AWS_62",
+     "check_name": "Ensure S3 buckets should have event notifications enabled",
+     "file_path": "/terraform/main.tf",
+     "file_line_range": [
+      7,
+      12
+     ],
+     "resource": "aws_s3_bucket.assignments",
+     "severity": null,
+     "guideline": null
+    }
+   ]
+  },
+  "summary": {
+   "failed": 3
+  }
+ },
+ {
+  "check_type": "dockerfile",
+  "results": {
+   "failed_checks": [
+    {
+     "check_id": "CKV_DOCKER_3",
+     "check_name": "Ensure that a user for the container has been created",
+     "file_path": "/Dockerfile",
+     "file_line_range": [
+      1,
+      15
+     ],
+     "resource": "/Dockerfile.",
+     "severity": null,
+     "guideline": null
+    }
+   ]
+  },
+  "summary": {
+   "failed": 1
+  }
+ }
+]

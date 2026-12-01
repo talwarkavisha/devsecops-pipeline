@@ -1,0 +1,77 @@
+# ----------------------------------------------------------------------------
+# Security policy - the rules the pipeline enforces.
+# Changing this file changes what is allowed to reach the cloud, so in a real
+# team it would need approval from the security owner (see CODEOWNERS).
+# ----------------------------------------------------------------------------
+version: 1
+
+# Which scanners must have run successfully at each stage of the pipeline.
+stages:
+  pre-deploy:  [gitleaks, semgrep, trivy-fs, checkov, trivy-image]
+  post-deploy: [gitleaks, semgrep, trivy-fs, checkov, trivy-image, zap]
+
+gate:
+  # Findings at these severities stop the deployment.
+  block_severities: [CRITICAL, HIGH]
+  # Any finding in these categories blocks, whatever its severity.
+  always_block_categories: [secret]
+  # Library / OS vulnerabilities only block when a fixed version exists:
+  # otherwise the developer has nothing they can do yet. They still count
+  # towards the risk score and appear in the report.
+  only_block_vulnerabilities_with_fix: true
+  # "Fail closed": if a scanner crashed or was skipped, block. A broken
+  # scanner must never silently let insecure code through.
+  fail_if_scanner_missing: true
+  # Optional caps on lower severities, e.g.  MEDIUM: 50
+  max_findings: {}
+
+# Risk score (0-100). Each finding adds its weight; vulnerabilities with no
+# fix and waived findings count less. Grade: A <10, B <30, C <50, D <75, F.
+risk:
+  weights: {CRITICAL: 10, HIGH: 5, MEDIUM: 2, LOW: 0.5, INFO: 0}
+  unfixable_multiplier: 0.3
+  waived_multiplier: 0.2
+  scale: 150
+
+# Checkov's free version reports no severity, so we assign one per check,
+# based on how directly the misconfiguration leads to a breach.
+severity_overrides:
+  checkov:
+    default: MEDIUM
+    # data exposed to the internet / full account takeover -> CRITICAL
+    CKV_AWS_70: CRITICAL      # S3 bucket policy allows any principal (public)
+    CKV_AWS_62: CRITICAL      # IAM policy grants full "*:*" admin
+    CKV_CUSTOM_1: CRITICAL    # database port open to 0.0.0.0/0 (our own check)
+    # direct attack surface or privilege escalation -> HIGH
+    CKV_AWS_24: HIGH          # SSH open to 0.0.0.0/0
+    CKV_AWS_25: HIGH          # RDP open to 0.0.0.0/0
+    CKV_AWS_53: HIGH          # S3 block public ACLs disabled
+    CKV_AWS_54: HIGH          # S3 block public policy disabled
+    CKV_AWS_55: HIGH          # S3 ignore public ACLs disabled
+    CKV_AWS_56: HIGH          # S3 restrict public buckets disabled
+    CKV2_AWS_6: HIGH          # S3 bucket has no public access block
+    CKV_AWS_63: HIGH          # IAM policy allows "*" actions
+    CKV_AWS_286: HIGH         # IAM privilege escalation
+    CKV_AWS_287: HIGH         # IAM credentials exposure
+    CKV_AWS_288: HIGH         # IAM data exfiltration
+    CKV_AWS_289: HIGH         # IAM permissions management without constraints
+    CKV2_AWS_40: HIGH         # IAM policy allows full IAM privileges
+    CKV_DOCKER_3: HIGH        # container runs as root
+    # weaker defence-in-depth controls -> MEDIUM (default)
+    # hygiene / nice-to-have -> LOW
+    CKV_AWS_144: LOW          # S3 cross-region replication
+    CKV2_AWS_62: LOW          # S3 event notifications
+    CKV2_AWS_61: LOW          # S3 lifecycle configuration
+    CKV_AWS_23: LOW           # security group rule has no description
+    CKV2_AWS_5: LOW           # security group not attached to a resource
+    CKV_DOCKER_2: LOW         # no HEALTHCHECK
+
+# Approved exceptions. Each needs a reason, an approver and an expiry date;
+# after the date the finding is enforced again automatically.
+# Example:
+#   - id: CVE-2024-12345            # rule id, CVE or finding fingerprint
+#     path: app/requirements.txt    # optional: limit to one file / package
+#     reason: "Not reachable - we never call the affected function"
+#     approved_by: "security-lead"
+#     expires: 2027-01-31
+waivers: []

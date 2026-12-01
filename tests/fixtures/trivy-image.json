@@ -1,0 +1,59 @@
+{
+ "ArtifactType": "container_image",
+ "Results": [
+  {
+   "Target": "img (debian 12.1)",
+   "Class": "os-pkgs",
+   "Type": "debian",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2023-38545",
+     "PkgName": "curl",
+     "InstalledVersion": "7.88.1-10+deb12u1",
+     "FixedVersion": "7.88.1-10+deb12u4",
+     "Severity": "CRITICAL",
+     "Title": "curl: SOCKS5 heap overflow",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-38545"
+    },
+    {
+     "VulnerabilityID": "CVE-2023-4911",
+     "PkgName": "libc6",
+     "InstalledVersion": "2.36-9",
+     "FixedVersion": "",
+     "Severity": "HIGH",
+     "Title": "glibc: buffer overflow (no fix yet in this test)",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-4911"
+    },
+    {
+     "VulnerabilityID": "CVE-2011-3374",
+     "PkgName": "apt",
+     "InstalledVersion": "2.6.1",
+     "FixedVersion": "",
+     "Severity": "UNKNOWN",
+     "Title": "apt: weak key check",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2011-3374"
+    }
+   ]
+  },
+  {
+   "Target": "Python",
+   "Class": "lang-pkgs",
+   "Type": "python-pkg",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2020-14343",
+     "PkgName": "PyYAML",
+     "InstalledVersion": "5.3",
+     "FixedVersion": "5.4",
+     "Severity": "CRITICAL",
+     "Title": "PyYAML: incomplete fix for CVE-2020-1747",
+     "Description": "desc",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-14343"
+    }
+   ]
+  }
+ ]
+}

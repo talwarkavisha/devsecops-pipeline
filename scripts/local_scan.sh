@@ -18,7 +18,8 @@ REPORTS="$ROOT/reports"
 rm -rf "$REPORTS" && mkdir -p "$REPORTS"
 IMAGE="campusportal:local"
 RUN_DAST=false
-[[ "${1:-}" == "--dast" ]] && RUN_DAST=true
+STAGE=pre-deploy
+[[ "${1:-}" == "--dast" ]] && RUN_DAST=true && STAGE=post-deploy
 
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
@@ -67,6 +68,7 @@ step "Aggregating results and applying the security gate"
   --reports-dir "$REPORTS" \
   --policy policy/policy.yaml \
   --out-dir "$REPORTS" \
+  --stage "$STAGE" \
   --build-id "local-$(date +%Y%m%d-%H%M%S)" \
   --commit "$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
   --branch "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo none)" \

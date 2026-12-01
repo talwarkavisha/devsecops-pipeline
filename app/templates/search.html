@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Results for: {{ q }}</h2>
+  <ul>{% for r in rows %}<li><b>{{ r.title }}</b> – {{ r.body }}</li>{% else %}<li>No notices found.</li>{% endfor %}</ul>
+  <a href="{{ url_for('dashboard') }}">Back</a>
+</div>
+{% endblock %}

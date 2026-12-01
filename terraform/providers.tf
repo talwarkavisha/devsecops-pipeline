@@ -25,5 +25,6 @@ provider "aws" {
     iam = var.localstack_endpoint
     ec2 = var.localstack_endpoint
     sts = var.localstack_endpoint
+    kms = var.localstack_endpoint
   }
 }

@@ -5,6 +5,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/app/data
 
+# Install the latest OS security patches: base images are published with
+# packages that may already have fixes available (Trivy blocks those).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # FIX-13: create an unprivileged user to run the app
 RUN useradd --create-home --uid 10001 appuser
 

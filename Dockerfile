@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # Install the latest OS security patches: base images are published with
 # packages that may already have fixes available (Trivy blocks those).
-RUN apt-get update \
+RUN apt-get update --error-on=any \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 

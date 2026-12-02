@@ -27,11 +27,13 @@ gate:
 
 # Risk score (0-100). Each finding adds its weight; vulnerabilities with no
 # fix and waived findings count less. Grade: A <10, B <30, C <50, D <75, F.
+# Unfixable OS CVEs get a small weight: every base image carries dozens of
+# them and the team cannot act on them, so they must not drown the score.
 risk:
   weights: {CRITICAL: 10, HIGH: 5, MEDIUM: 2, LOW: 0.5, INFO: 0}
-  unfixable_multiplier: 0.3
+  unfixable_multiplier: 0.1
   waived_multiplier: 0.2
-  scale: 150
+  scale: 250
 
 # Checkov's free version reports no severity, so we assign one per check,
 # based on how directly the misconfiguration leads to a breach.

@@ -107,9 +107,9 @@ def risk_score(findings: list[Finding], risk_cfg: dict) -> dict:
     is squashed onto 0-100 so one huge image cannot make the number meaningless."""
     weights = {**{"CRITICAL": 10, "HIGH": 5, "MEDIUM": 2, "LOW": 0.5, "INFO": 0},
                **(risk_cfg.get("weights") or {})}
-    unfixable = risk_cfg.get("unfixable_multiplier", 0.3)
+    unfixable = risk_cfg.get("unfixable_multiplier", 0.1)
     waived = risk_cfg.get("waived_multiplier", 0.2)
-    scale = risk_cfg.get("scale", 150)
+    scale = risk_cfg.get("scale", 250)
 
     total = 0.0
     for f in findings:

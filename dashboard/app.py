@@ -8,6 +8,7 @@ Data:  scripts/local_scan.sh saves local runs automatically;
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import sys
 import tempfile
@@ -47,17 +48,24 @@ def load_findings(db: str, build_id: str) -> pd.DataFrame:
         return pd.read_sql("SELECT * FROM findings WHERE build_id = ?", con, params=(build_id,))
 
 
-def sev_chart(df: pd.DataFrame, x_field: str, x_title: str, y_field: str, y_title: str, y_sort):
-    """Horizontal stacked bars, coloured by severity."""
-    return (alt.Chart(df).mark_bar(cornerRadiusEnd=4, stroke="white", strokeWidth=2)
-            .encode(x=alt.X(f"{x_field}:Q", title=x_title, scale=alt.Scale(type="symlog")),
-                    y=alt.Y(f"{y_field}:N", title=y_title, sort=y_sort),
-                    color=alt.Color("severity:N", title="Severity",
-                                    scale=alt.Scale(domain=list(SEV_COLORS), range=list(SEV_COLORS.values())),
-                                    legend=alt.Legend(orient="top")),
-                    order=alt.Order("sev_rank:Q"),
-                    tooltip=[y_field, "severity", alt.Tooltip(f"{x_field}:Q", title="findings")])
-            .properties(height=max(160, 42 * df[y_field].nunique())))
+def severity_matrix(agg: pd.DataFrame, order: list[str]):
+    """Rows = type of problem, columns = severity, number written in each cell.
+    Counts range from 1 to 10,000+, so cell strength follows log(count) and the
+    exact number is always printed - nothing is hidden by the scale."""
+    agg = agg.copy()
+    agg["strength"] = agg["count"].map(lambda n: 0.25 + 0.75 * min(1.0, math.log10(n + 1) / 4))
+    base = alt.Chart(agg).encode(
+        x=alt.X("severity:N", title=None, sort=SEVERITIES, axis=alt.Axis(orient="top", labelAngle=0)),
+        y=alt.Y("type:N", title=None, sort=order, axis=alt.Axis(labelLimit=260)),
+        tooltip=[alt.Tooltip("type:N", title="Type"), alt.Tooltip("severity:N", title="Severity"),
+                 alt.Tooltip("count:Q", title="Findings", format=",")])
+    cells = base.mark_rect(cornerRadius=4, stroke="white", strokeWidth=2).encode(
+        color=alt.Color("severity:N", legend=None,
+                        scale=alt.Scale(domain=list(SEV_COLORS), range=list(SEV_COLORS.values()))),
+        opacity=alt.Opacity("strength:Q", legend=None, scale=None))
+    labels = base.mark_text(fontSize=14, fontWeight="bold", color="#191919").encode(
+        text=alt.Text("count:Q", format=","))
+    return (cells + labels).properties(height=56 * len(order))
 
 
 # --------------------------------------------------------------- sidebar --
@@ -109,7 +117,7 @@ def delta(col):
 
 
 c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("Risk score (0-100)", f"{current['risk_score']}  ·  grade {current['grade']}",
+c1.metric(f"Risk score · grade {current['grade']}", f"{current['risk_score']}/100",
           delta=delta("risk_score"), delta_color="inverse")
 c2.metric("Blocking findings", int(current["blocking"]), delta=delta("blocking"), delta_color="inverse")
 c3.metric("Unique findings", f"{int(current['total']):,}", delta=delta("total"), delta_color="inverse")
@@ -132,12 +140,10 @@ with tab_overview:
         else:
             agg = findings.groupby(["category", "severity"]).size().reset_index(name="count")
             agg["type"] = agg["category"].map(CATEGORIES)
-            agg["sev_rank"] = agg["severity"].map({s: i for i, s in enumerate(SEVERITIES)})
             order = [CATEGORIES[c] for c in CAT_ORDER if c in set(agg["category"])]
-            st.altair_chart(sev_chart(agg, "count", "Findings (log scale)", "type", None, order),
-                            use_container_width=True)
-            st.caption("Log scale: container images can hold thousands of OS-package CVEs, "
-                       "which would otherwise hide the handful of code problems.")
+            st.altair_chart(severity_matrix(agg, order), use_container_width=True)
+            st.caption("Each cell is the number of findings. Darker cells hold more findings "
+                       "(log scale, because one container image can hold thousands of OS CVEs).")
     with right:
         st.subheader("Scanners")
         scanners = json.loads(current["scanners"] or "{}")
@@ -204,7 +210,7 @@ with tab_fix:
                                           "installed_version": "Installed", "cves": "CVEs fixed",
                                           "blocking": "Blocking fixed", "critical": "Critical fixed",
                                           "upgrade_to": "Upgrade to"}),
-                     hide_index=True, use_container_width=True, height=480)
+                     hide_index=True, use_container_width=True, height=min(480, 36 * (len(plan) + 1) + 4))
         if (findings["category"] == "container").sum() > 100:
             st.warning("The image has a very large number of OS-package CVEs. Switching to a newer, "
                        "smaller base image (for example `python:3.12-slim`) removes most of them at once.")
@@ -223,27 +229,35 @@ with tab_compare:
         a.metric("Fixed", f"{len(fixed):,}")
         b.metric("New", f"{len(new):,}")
         c.metric("Still open", f"{len(now_ids & prev_ids):,}")
-        cols = ["severity", "category", "title", "location"]
+        def pretty(df):
+            df = df.assign(r=df["category"].map({c: i for i, c in enumerate(CAT_ORDER)}),
+                           s=df["severity"].map({v: i for i, v in enumerate(SEVERITIES)}))
+            df = df.sort_values(["r", "s"])
+            return pd.DataFrame({"Severity": df["severity"].map(lambda v: f"{SEV_ICON[v]} {v}"),
+                                 "Type": df["category"].map(CATEGORIES), "Problem": df["title"],
+                                 "Where": df["location"]}).head(500)
         st.markdown("**✅ Fixed since the previous build** (developer's own issues first)")
-        st.dataframe(fixed.assign(r=fixed["category"].map({c: i for i, c in enumerate(CAT_ORDER)}))
-                     .sort_values("r")[cols].head(500), hide_index=True, use_container_width=True)
+        st.dataframe(pretty(fixed), hide_index=True, use_container_width=True)
         st.markdown("**🆕 New in this build**")
-        st.dataframe(new[cols].head(500), hide_index=True, use_container_width=True)
+        st.dataframe(pretty(new), hide_index=True, use_container_width=True)
 
 # ----------------------------------------------------------------- trend --
 with tab_trend:
     if len(builds) < 2:
         st.info("Run the pipeline at least twice to see a trend.")
     else:
-        base = alt.Chart(builds).encode(
-            x=alt.X("timestamp:T", title="Build time"),
+        trend = builds.assign(build=[f"#{i + 1} {b} {c}" for i, (b, c) in
+                                     enumerate(zip(builds["branch"], builds["commit_sha"]))])
+        base = alt.Chart(trend).encode(
+            x=alt.X("build:N", title="Build (oldest → newest)", sort=list(trend["build"]),
+                    axis=alt.Axis(labelAngle=0, labelLimit=160)),
             tooltip=["build_id", "branch", "commit_sha", "decision", "risk_score", "blocking", "total"])
         st.subheader("Risk score per build")
         st.altair_chart(base.mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=80, filled=True))
                         .encode(y=alt.Y("risk_score:Q", title="Risk score", scale=alt.Scale(domain=[0, 100]))),
                         use_container_width=True)
         st.subheader("Blocking findings per build")
-        st.altair_chart(base.mark_bar(cornerRadiusEnd=4, width=18, color="#dc3c3d")
+        st.altair_chart(base.mark_bar(cornerRadiusEnd=4, width=28, color="#dc3c3d")
                         .encode(y=alt.Y("blocking:Q", title="Blocking findings")),
                         use_container_width=True)
         st.dataframe(builds[["timestamp", "build_id", "branch", "commit_sha", "decision", "risk_score",
